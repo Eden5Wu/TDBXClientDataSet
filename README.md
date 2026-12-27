@@ -73,18 +73,9 @@ end;
 - **SQL Server ODBC (`SQL Server Native Client 10.0`)**: MARS is turned off by default. When `Query.GetMetadata = True`, add **`MARS_Connection=yes;`** to the ODBC connection string to avoid "connection is busy with results for another command" errors when fetching primary key info.
 - **Untested drivers**: Embarcadero's official MSSQL/SNC driver (`dbxmss.dll`) and Devart DBX drivers were not installed in the test environment and have not been verified. If you hit metadata errors with those drivers, set `CDS.Query.GetMetadata := False` and use `upWhereAll` (or assign `pfInKey` manually).
 
-## Integration Test Checklist (DBX4ODBC)
+## Integration Tests
 
-- [x] Compile runtime unit (`DBXClientDataSet.pas`) and design-time package (`DBXClientDataSet_DT.dpk`)
-- [ ] Design-time round-trip: drop on DataModule, set `Query.SQLConnection` / `Query.SQL` / `Provider.UpdateMode`, save DFM, close & reopen, run
-- [x] Single-table CRUD (Insert / Edit / Delete + `ApplyUpdates` and `AutoApplyUpdates`) with `GetMetadata = True` & `upWhereKeyOnly` (no manual `pfInKey`)
-- [x] Composite primary key (`NVARCHAR` + `SQLTimeStamp`) Master-Detail (`MasterSource`, `MasterFields`, `IndexFieldNames`, `PacketRecords`)
-- [x] Unicode `NVARCHAR` round-trip (Traditional Chinese & Japanese)
-- [x] `FMTBCD` / `FLOAT` precision & update matching
-- [x] `ApplyUpdates` reconcile error triggers `OnApplyError` and sets `LastErrorMessage` (both with and without external `OnReconcileError`)
-- [x] `GetMetadata = False` comparison (`upWhereKeyOnly` without manual `pfInKey` fails with `No key specified`; `upWhereAll` succeeds)
-
-Last run: `8 PASSED, 0 FAILED` (ExitCode `0`).
+See [tests/TEST_REPORT.md](tests/TEST_REPORT.md) for the DBX4ODBC integration test checklist, environment details, timestamp, and latest result (`8 PASSED, 0 FAILED`).
 
 ## License
 
