@@ -73,7 +73,7 @@ end;
 - **SQL Server ODBC (`SQL Server Native Client 10.0`)**: MARS is turned off by default. When `Query.GetMetadata = True`, add **`MARS_Connection=yes;`** to the ODBC connection string to avoid "connection is busy with results for another command" errors when fetching primary key info.
 - **Untested drivers**: Embarcadero's official MSSQL/SNC driver (`dbxmss.dll`) and Devart DBX drivers were not installed in the test environment and have not been verified. If you hit metadata errors with those drivers, set `CDS.Query.GetMetadata := False` and use `upWhereAll` (or assign `pfInKey` manually).
 
-## Integration Test Checklist (DBX4ODBC on VM)
+## Integration Test Checklist (DBX4ODBC)
 
 - [x] Compile runtime unit (`DBXClientDataSet.pas`) and design-time package (`DBXClientDataSet_DT.dpk`)
 - [ ] Design-time round-trip: drop on DataModule, set `Query.SQLConnection` / `Query.SQL` / `Provider.UpdateMode`, save DFM, close & reopen, run
