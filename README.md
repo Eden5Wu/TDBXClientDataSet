@@ -20,7 +20,7 @@
 >
 > 於是又開源了這個早就該做出來，真正意義上的 `TSimpleDataset`，我命名為 `TDBXClientDataSet`。
 >
-> 讓 DBX 2-Tier 化做一個最後的 End.
+> 讓 DBX 2-Tier 化, 做為最後的 End.
 
 A lightweight, clean-room replacement for Delphi 6's deprecated `TSQLClientDataSet` and the overly restrictive `TSimpleDataSet`.
 
