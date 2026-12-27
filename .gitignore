@@ -1,0 +1,30 @@
+# Delphi build outputs
+*.dcu
+*.bpl
+*.dcp
+*.dpu
+*.exe
+*.dll
+*.map
+*.rsm
+*.tds
+*.drc
+*.res
+*.local
+*.identcache
+*.projdata
+*.tvsconfig
+*.stat
+*.otares
+*.~*
+
+# Delphi IDE history & recovery
+__history/
+__recovery/
+Win32/
+Win64/
+
+# OS / Editor
+Thumbs.db
+.DS_Store
+.vscode/

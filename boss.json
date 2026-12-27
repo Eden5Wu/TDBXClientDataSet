@@ -1,0 +1,11 @@
+{
+  "name": "TDBXClientDataSet",
+  "description": "Standalone replacement for Delphi 6 TSQLClientDataSet and TSimpleDataSet with full DBX Query and DataSetProvider subcomponent access",
+  "version": "1.0.0",
+  "homepage": "https://github.com/Eden5Wu/TDBXClientDataSet",
+  "license": "MIT",
+  "mainsrc": "src/",
+  "browsingpath": "src/",
+  "projects": [],
+  "dependencies": {}
+}
