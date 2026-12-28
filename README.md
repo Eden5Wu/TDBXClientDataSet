@@ -41,7 +41,7 @@ A lightweight, clean-room replacement for Delphi 6's deprecated `TSQLClientDataS
 
 - **Target Delphi versions**: Delphi 2009 and above (unqualified unit names `SysUtils, Classes, DB, DBClient, Provider, SqlExpr` — no XE2+ dotted unit scope prefixes).
 - **Verified environment**:
-  - Delphi 12 CE (Win32)
+  - Delphi 11 (Win32, `dcc32` v35.0) & Delphi 12 CE (Win32)
   - `dbx4odbc v4.2612.3` (`DbxOpenOdbc`)
   - ODBC Driver: `SQL Server Native Client 10.0` (`.\SQLEXPRESS`, Windows Auth, `tempdb`)
 
@@ -73,7 +73,9 @@ begin
   try
     CDS.Query.SQLConnection := SQLConnection1;
     CDS.Query.SQL.Text := 'SELECT ID, Name FROM Customers';
-    CDS.Provider.UpdateMode := upWhereKeyOnly;
+    // Optional: enable GetMetadata to auto-detect PK and auto-switch Provider.UpdateMode to upWhereKeyOnly on Open.
+    // Default is False with Provider.UpdateMode = upWhereAll (safe when no pfInKey is set manually).
+    // CDS.Query.GetMetadata := True;
     // AutoApplyUpdates is True by default (ADO-like Post/Delete immediate write).
     // Set to False for batched/cached updates with manual ApplyUpdates.
     CDS.OnApplyError := HandleApplyError; // optional; if omitted, auto-apply raises EDatabaseError on failure
@@ -90,7 +92,7 @@ end;
 | Setting | Behavior | Recommended When |
 | :--- | :--- | :--- |
 | **`Query.GetMetadata = False`** *(component default)* | Matches native `TSQLQuery`. Skips reading primary key and index info, avoiding extra database queries and compatibility surprises. With `Provider.UpdateMode := upWhereAll` (default), updates work without `pfInKey`. With `upWhereKeyOnly` and no manual `pfInKey`, `ApplyUpdates` reports `Unable to find record. No key specified`. | Default safe choice for all drivers, wanting fewer extra database queries, or connecting to SQL Server ODBC without MARS enabled. |
-| **`Query.GetMetadata = True`** | Automatically reads primary key and index info from the database so `Provider.UpdateMode := upWhereKeyOnly` and local primary key checks work **without manually setting `pfInKey`**. On `Open`, if `Provider.UpdateMode` is still the default `upWhereAll`, it is automatically switched to `upWhereKeyOnly`. | Using `dbx4odbc v4.2612.3+`, `DBXMSSQL`, or `DevartSQLServerDirect` and you want automatic primary key detection with `upWhereKeyOnly`. |
+| **`Query.GetMetadata = True`** | Automatically reads primary key and index info from the database so `Provider.UpdateMode := upWhereKeyOnly` and local primary key checks work **without manually setting `pfInKey`**. On `Open`, if `Provider.UpdateMode` is still the default `upWhereAll`, it is automatically switched to `upWhereKeyOnly`. | Using `dbx4odbc v4.2612.3+`, `DBXMSSQL`, `DBXMSSQL9`, or `DevartSQLServerDirect` and you want automatic primary key detection with `upWhereKeyOnly`. |
 
 ### Driver Notes
 - **SQL Server ODBC (`SQL Server Native Client 10.0` / `11.0`, `ODBC Driver 11+`)**: Starting with **`dbx4odbc v4.2612.3`** (#36), `MARS_Connection=yes;` is enabled automatically when not explicitly specified. On earlier `dbx4odbc` versions (e.g. `4.2612.2`), add `MARS_Connection=yes;` manually to the ODBC connection string when `Query.GetMetadata = True` to avoid "connection is busy with results for another command" errors.
