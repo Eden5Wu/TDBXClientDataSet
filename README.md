@@ -5,7 +5,7 @@
 >
 > D6 時代的 `TSQLClientDataSet` 的架構就是 DBX 三件套的合格版本。
 >
-> `TSimpleDataset` 推出後就奠定它 Demo 的丑角定位，直到走進棺材的那一刻，它都沒有扶正過。
+> D7 卻立即宣告它 Deprecated，改推 `TSimpleDataset` ，並奠定其 Demo 的丑角定位，直到 DBX 走進棺材的那一刻，它都沒有扶正過。
 >
 > 進入 AI 時代，究竟能否做出 DBX 三件套合而為一的元件，AI 還是那句話：
 >
@@ -16,7 +16,7 @@
 > .  
 > .  
 >
-> **我●可●以●**
+> **我●可●以！**
 >
 > 於是又開源了這個早就該做出來，真正意義上的 `TSimpleDataset`，我命名為 `TDBXClientDataSet`。
 >
