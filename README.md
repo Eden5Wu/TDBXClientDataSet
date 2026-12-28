@@ -94,12 +94,29 @@ end;
 | **`Query.GetMetadata = False`** *(component default)* | Matches native `TSQLQuery`. Skips reading primary key and index info, avoiding extra database queries and compatibility surprises. With `Provider.UpdateMode := upWhereAll` (default), updates work without `pfInKey`. With `upWhereKeyOnly` and no manual `pfInKey`, `ApplyUpdates` reports `Unable to find record. No key specified`. | Default safe choice for all drivers, wanting fewer extra database queries, or connecting to SQL Server ODBC without MARS enabled. |
 | **`Query.GetMetadata = True`** | Automatically reads primary key and index info from the database so `Provider.UpdateMode := upWhereKeyOnly` and local primary key checks work **without manually setting `pfInKey`**. On `Open`, if `Provider.UpdateMode` is still the default `upWhereAll`, it is automatically switched to `upWhereKeyOnly`. | Using `dbx4odbc v4.2612.3+`, `DBXMSSQL`, `DBXMSSQL9`, or `DevartSQLServerDirect` and you want automatic primary key detection with `upWhereKeyOnly`. |
 
+> **Note:** The automatic switch to `upWhereKeyOnly` is one-way. If you later turn `Query.GetMetadata` back to `False` on the same component, switch `Provider.UpdateMode` back to `upWhereAll` yourself (otherwise, without manual `pfInKey`, updates will report `Unable to find record. No key specified`).
+
 ### Driver Notes
 - **SQL Server ODBC (`SQL Server Native Client 10.0` / `11.0`, `ODBC Driver 11+`)**: Starting with **`dbx4odbc v4.2612.3`** (#36), `MARS_Connection=yes;` is enabled automatically when not explicitly specified. On earlier `dbx4odbc` versions (e.g. `4.2612.2`), add `MARS_Connection=yes;` manually to the ODBC connection string when `Query.GetMetadata = True` to avoid "connection is busy with results for another command" errors.
 - **Verified drivers** (`.\SQLEXPRESS`, `tempdb`, Windows Auth, single & composite PK `GetMetadata` + `AutoApplyUpdates`):
   - `dbx4odbc v4.2612.3` (`DbxOpenOdbc`, `SQL Server Native Client 10.0`) — **PASS**.
   - Official Embarcadero `MSSQL` (`dbxmss.dll` / `sqlncli10.dll`, `sqlncli11.dll`) and `MSSQL9` (`dbxmss9.dll` / `sqlncli10.dll`) — **PASS** (no MARS option needed; console apps require `CoInitialize(nil)`).
   - `DevartSQLServerDirect` (`dbexpsda41.dll`) — **PASS**.
+
+## Error Handling (`AutoApplyUpdates` / `OnReconcileError` / `OnApplyError`)
+
+Whenever `ApplyUpdates` runs, `TDBXClientDataSet` records the error message in `LastErrorMessage`. What happens next depends on which events you assign:
+
+| `OnReconcileError` | `OnApplyError` | With `AutoApplyUpdates = True` (default) | With `AutoApplyUpdates = False` (manual `ApplyUpdates`) |
+| :--- | :--- | :--- | :--- |
+| Not set | Not set | Raises `EDatabaseError` with `LastErrorMessage` right on `Post` / `Delete` | Does not raise; returns error count `> 0` and stores the message in `LastErrorMessage` |
+| **Set** | Not set | Calls `OnReconcileError`; does **not** raise | Same; returns error count `> 0` |
+| Not set | **Set** | Calls `OnApplyError`; does **not** raise | Same; returns error count `> 0` |
+| **Set** | **Set** | Runs `OnReconcileError` **first**, then `OnApplyError` (**both fire**); does **not** raise | Same; returns error count `> 0` |
+
+- **Normally, just pick one event.** If you attach **both**, both will run for every failed row—`OnReconcileError` runs first, and `OnApplyError` runs second with the chance to change `Action`.
+- **Don't show a popup in both events**, or the user will get two dialogs for the same error. A common split (if you really want both) is logging in `OnReconcileError` and handling UI or retry policy in `OnApplyError`.
+- **If you want fail-fast errors like ADO**, leave both events unset with `AutoApplyUpdates = True`.
 
 ## Integration Tests
 
