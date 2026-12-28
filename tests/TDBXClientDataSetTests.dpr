@@ -151,6 +151,7 @@ begin
   Result.Query.SQL.Text := SQLText;
   Result.Query.GetMetadata := True;
   Result.Provider.UpdateMode := upWhereKeyOnly;
+  Result.AutoApplyUpdates := False;
 end;
 
 procedure Test1_Wiring;
@@ -169,7 +170,7 @@ begin
     AssertTrue(poAllowCommandText in CDS.Provider.Options, 'poAllowCommandText default missing');
     AssertTrue(poUseQuoteChar in CDS.Provider.Options, 'poUseQuoteChar default missing');
     AssertTrue(not CDS.Query.GetMetadata, 'Query.GetMetadata must default to False');
-    AssertTrue(not CDS.AutoApplyUpdates, 'AutoApplyUpdates must default to False');
+    AssertTrue(CDS.AutoApplyUpdates, 'AutoApplyUpdates must default to True');
   finally
     CDS.Free;
   end;
@@ -230,6 +231,7 @@ end;
 procedure Test3_AutoApplyUpdates(Conn: TSQLConnection);
 var
   CDS, VerifyCDS: TDBXClientDataSet;
+  RaisedOnError: Boolean;
 begin
   ExecSQL(Conn, 'DELETE FROM dbo.' + TABLE_ITEM);
   CDS := NewCDS(Conn, 'SELECT ItemID, ItemName FROM dbo.' + TABLE_ITEM + ' ORDER BY ItemID');
@@ -264,6 +266,26 @@ begin
       VerifyCDS.Free;
     end;
 
+    // Without OnApplyError / OnReconcileError, AutoApply failure must raise EDatabaseError
+    ExecSQL(Conn, 'INSERT INTO dbo.' + TABLE_ITEM + ' (ItemID, ItemName) VALUES (11, N''ServerDup-11'')');
+    RaisedOnError := False;
+    try
+      CDS.Append;
+      CDS.FieldByName('ItemID').AsInteger := 11;
+      CDS.FieldByName('ItemName').AsString := 'ClientDup-11';
+      CDS.Post;
+    except
+      on E: EDatabaseError do
+      begin
+        RaisedOnError := True;
+        AssertTrue(E.Message <> '', 'Expected non-empty EDatabaseError message');
+      end;
+    end;
+    AssertTrue(RaisedOnError, 'AutoApply duplicate insert without error handler must raise EDatabaseError');
+    AssertTrue(CDS.LastErrorMessage <> '', 'LastErrorMessage must be populated on auto-apply error');
+    CDS.CancelUpdates;
+
+    AssertTrue(CDS.Locate('ItemID', 10, []), 'Locate ItemID=10 failed before delete');
     CDS.Delete;
     AssertTrue(CDS.LastErrorMessage = '', 'AutoApply delete error: ' + CDS.LastErrorMessage);
 
@@ -526,6 +548,31 @@ begin
     VerifyCDS.Open;
     AssertTrue(VerifyCDS.FieldByName('ItemName').AsString = 'MetaFalse-WhereAll',
       '8b: Persisted value mismatch: ' + VerifyCDS.FieldByName('ItemName').AsString);
+  finally
+    VerifyCDS.Free;
+  end;
+
+  // 8c: GetMetadata = True with default Provider.UpdateMode (upWhereAll) -> auto-switches to upWhereKeyOnly on Open
+  CDS := TDBXClientDataSet.Create(nil);
+  try
+    CDS.Query.SQLConnection := Conn;
+    CDS.Query.SQL.Text := 'SELECT ItemID, ItemName FROM dbo.' + TABLE_ITEM + ' WHERE ItemID = 500';
+    CDS.Query.GetMetadata := True;
+    AssertTrue(CDS.Provider.UpdateMode = upWhereAll, '8c: Provider.UpdateMode must start at upWhereAll');
+    CDS.Open;
+    AssertTrue(CDS.Provider.UpdateMode = upWhereKeyOnly, '8c: Open must auto-switch UpdateMode to upWhereKeyOnly when GetMetadata=True');
+    CDS.Edit;
+    CDS.FieldByName('ItemName').AsString := 'MetaTrue-AutoKeyOnly';
+    CDS.Post;
+  finally
+    CDS.Free;
+  end;
+
+  VerifyCDS := NewCDS(Conn, 'SELECT ItemName FROM dbo.' + TABLE_ITEM + ' WHERE ItemID = 500');
+  try
+    VerifyCDS.Open;
+    AssertTrue(VerifyCDS.FieldByName('ItemName').AsString = 'MetaTrue-AutoKeyOnly',
+      '8c: Persisted value mismatch: ' + VerifyCDS.FieldByName('ItemName').AsString);
   finally
     VerifyCDS.Free;
   end;

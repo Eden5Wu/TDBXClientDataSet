@@ -40,7 +40,9 @@ type
     procedure InternalReconcileError(DataSet: TCustomClientDataSet;
       E: EReconcileError; UpdateKind: TUpdateKind;
       var Action: TReconcileAction);
+    procedure DoAutoApply;
   protected
+    procedure DoBeforeOpen; override;
     procedure DoAfterPost; override;
     procedure DoAfterDelete; override;
     procedure DoApplyError(E: EReconcileError; UpdateKind: TUpdateKind;
@@ -57,7 +59,7 @@ type
 
     { Auto-apply and error reporting controls }
     property AutoApplyUpdates: Boolean read FAutoApplyUpdates
-      write FAutoApplyUpdates default False;
+      write FAutoApplyUpdates default True;
     property OnApplyError: TDBXApplyErrorEvent read FOnApplyError
       write FOnApplyError;
 
@@ -130,7 +132,7 @@ implementation
 constructor TDBXClientDataSet.Create(AOwner: TComponent);
 begin
   inherited Create(AOwner);
-  FAutoApplyUpdates := False;
+  FAutoApplyUpdates := True;
   FApplyingUpdates := False;
   FLastErrorMessage := '';
 
@@ -200,18 +202,33 @@ begin
   end;
 end;
 
+procedure TDBXClientDataSet.DoBeforeOpen;
+begin
+  if FQuery.GetMetadata and (FProvider.UpdateMode = upWhereAll) then
+    FProvider.UpdateMode := upWhereKeyOnly;
+  inherited DoBeforeOpen;
+end;
+
+procedure TDBXClientDataSet.DoAutoApply;
+begin
+  if FAutoApplyUpdates and (not FApplyingUpdates) and (ChangeCount > 0) then
+  begin
+    if (ApplyUpdates(0) > 0) and
+       (not Assigned(FOnApplyError)) and (not Assigned(OnReconcileError)) then
+      DatabaseError(FLastErrorMessage, Self);
+  end;
+end;
+
 procedure TDBXClientDataSet.DoAfterPost;
 begin
   inherited DoAfterPost;
-  if FAutoApplyUpdates and (not FApplyingUpdates) and (ChangeCount > 0) then
-    ApplyUpdates(-1);
+  DoAutoApply;
 end;
 
 procedure TDBXClientDataSet.DoAfterDelete;
 begin
   inherited DoAfterDelete;
-  if FAutoApplyUpdates and (not FApplyingUpdates) and (ChangeCount > 0) then
-    ApplyUpdates(-1);
+  DoAutoApply;
 end;
 
 end.
