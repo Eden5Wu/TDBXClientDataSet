@@ -204,6 +204,10 @@ end;
 
 procedure TDBXClientDataSet.DoBeforeOpen;
 begin
+  // TCustomClientDataSet.CloseCursor clears FAppServer when ProviderName is empty.
+  // Re-attach the owned FProvider so Close -> Open works reliably.
+  if (not HasAppServer) and Assigned(FProvider) then
+    SetProvider(FProvider);
   if FQuery.GetMetadata and (FProvider.UpdateMode = upWhereAll) then
     FProvider.UpdateMode := upWhereKeyOnly;
   inherited DoBeforeOpen;
