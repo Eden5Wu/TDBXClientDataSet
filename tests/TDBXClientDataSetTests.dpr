@@ -283,7 +283,38 @@ begin
     end;
     AssertTrue(RaisedOnError, 'AutoApply duplicate insert without error handler must raise EDatabaseError');
     AssertTrue(CDS.LastErrorMessage <> '', 'LastErrorMessage must be populated on auto-apply error');
-    CDS.CancelUpdates;
+    // ADO-like failure semantics: stay in dsInsert with ChangeCount = 0 and user values preserved
+    AssertTrue(CDS.State = dsInsert, 'Failed AutoApply insert must stay in dsInsert');
+    AssertTrue(CDS.ChangeCount = 0, 'Failed AutoApply insert must rollback Delta (ChangeCount = 0)');
+    AssertTrue(CDS.FieldByName('ItemID').AsInteger = 11, 'Failed AutoApply insert must preserve ItemID');
+    AssertTrue(CDS.FieldByName('ItemName').AsString = 'ClientDup-11', 'Failed AutoApply insert must preserve ItemName');
+    // Fix PK right in place and re-Post
+    CDS.FieldByName('ItemID').AsInteger := 12;
+    CDS.Post;
+    AssertTrue(CDS.State = dsBrowse, 'Corrected AutoApply insert must return to dsBrowse');
+    AssertTrue(CDS.ChangeCount = 0, 'Corrected AutoApply insert must have ChangeCount = 0');
+    AssertTrue(CDS.LastErrorMessage = '', 'Corrected AutoApply insert error: ' + CDS.LastErrorMessage);
+
+    // Failed Edit -> Post must stay in dsEdit with ChangeCount = 0 and edited value preserved
+    AssertTrue(CDS.Locate('ItemID', 10, []), 'Locate ItemID=10 failed before edit-dup test');
+    RaisedOnError := False;
+    try
+      CDS.Edit;
+      CDS.FieldByName('ItemID').AsInteger := 11;
+      CDS.FieldByName('ItemName').AsString := 'EditedDup-11';
+      CDS.Post;
+    except
+      on E: EDatabaseError do
+        RaisedOnError := True;
+    end;
+    AssertTrue(RaisedOnError, 'AutoApply duplicate edit without error handler must raise EDatabaseError');
+    AssertTrue(CDS.State = dsEdit, 'Failed AutoApply edit must stay in dsEdit');
+    AssertTrue(CDS.ChangeCount = 0, 'Failed AutoApply edit must rollback Delta (ChangeCount = 0)');
+    AssertTrue(CDS.FieldByName('ItemID').AsInteger = 11, 'Failed AutoApply edit must preserve edited ItemID');
+    AssertTrue(CDS.FieldByName('ItemName').AsString = 'EditedDup-11', 'Failed AutoApply edit must preserve edited ItemName');
+    CDS.Cancel;
+    AssertTrue(CDS.State = dsBrowse, 'Cancel after failed edit must return to dsBrowse');
+    AssertTrue(CDS.ChangeCount = 0, 'Cancel after failed edit must keep ChangeCount = 0');
 
     AssertTrue(CDS.Locate('ItemID', 10, []), 'Locate ItemID=10 failed before delete');
     CDS.Delete;

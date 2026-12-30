@@ -73,13 +73,11 @@ begin
   try
     CDS.Query.SQLConnection := SQLConnection1;
     CDS.Query.SQL.Text := 'SELECT ID, Name FROM Customers';
-    // Optional: enable GetMetadata to auto-detect PK and auto-switch Provider.UpdateMode to upWhereKeyOnly on Open.
-    // Default is False with Provider.UpdateMode = upWhereAll (safe when no pfInKey is set manually).
-    // CDS.Query.GetMetadata := True;
-    // AutoApplyUpdates is True by default (ADO-like Post/Delete immediate write).
-    // Set to False for batched/cached updates with manual ApplyUpdates.
-    CDS.OnApplyError := HandleApplyError; // optional; if omitted, auto-apply raises EDatabaseError on failure
     CDS.Open;
+    // Post / Delete write to the database immediately (ADO-like).
+    // On failure, EDatabaseError is raised, ChangeCount stays 0, and your
+    // cursor stays in dsInsert / dsEdit with your entered values intact
+    // (or restores the deleted row). No error events required.
   except
     CDS.Free;
     raise;
@@ -121,6 +119,16 @@ Whenever `ApplyUpdates` runs, `TDBXClientDataSet` records the error message in `
 ## Integration Tests
 
 See [tests/TEST_REPORT.md](tests/TEST_REPORT.md) for the DBX4ODBC integration test checklist, environment details, timestamp, and latest result (`8 PASSED, 0 FAILED`).
+
+## Advanced: Batch Mode & Error Events
+
+You only need this section if you want to step outside the default ADO-like behavior.
+
+- **Default (`AutoApplyUpdates = True`)**: Every `Post` or `Delete` goes straight to the database. If the database rejects it, `TDBXClientDataSet` rolls back the failed change (`ChangeCount` stays `0`), keeps you in `dsInsert` / `dsEdit` with the values you typed (or restores the deleted row), and raises `EDatabaseError`. You don't need to hook any error events or worry about leftover failed changes piling up in memory.
+- **Batch / Cached Mode (`AutoApplyUpdates := False`)**: Turn this off only when you intentionally want to make many edits/inserts/deletes in memory first and send them all at once later with `ApplyUpdates(0)` (for example, bulk imports or saving a multi-row document together). In this mode, `Post` / `Delete` only update memory, and rollback-on-error does not run.
+- **`OnApplyError` / `OnReconcileError`**: Most 2-tier code doesn't need these — standard `try ... except on E: EDatabaseError` is enough. Hook them only if you want per-record error control (custom logging, custom prompts, or choosing `raSkip` / `raCancel` / `raRetry` in batch mode). Assigning `OnApplyError` does **not** overwrite an existing `OnReconcileError` handler.
+
+> Note: If you want `Provider.UpdateMode := upWhereKeyOnly` without manually marking `pfInKey` on fields, set `CDS.Query.GetMetadata := True;` before calling `Open` (see the Metadata table above).
 
 ## License
 
