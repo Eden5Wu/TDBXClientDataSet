@@ -101,21 +101,6 @@ end;
   - Official Embarcadero `MSSQL` (`dbxmss.dll` / `sqlncli10.dll`, `sqlncli11.dll`) and `MSSQL9` (`dbxmss9.dll` / `sqlncli10.dll`) — **PASS** (no MARS option needed; console apps require `CoInitialize(nil)`).
   - `DevartSQLServerDirect` (`dbexpsda41.dll`) — **PASS**.
 
-## Error Handling (`AutoApplyUpdates` / `OnReconcileError` / `OnApplyError`)
-
-Whenever `ApplyUpdates` runs, `TDBXClientDataSet` records the error message in `LastErrorMessage`. What happens next depends on which events you assign:
-
-| `OnReconcileError` | `OnApplyError` | With `AutoApplyUpdates = True` (default) | With `AutoApplyUpdates = False` (manual `ApplyUpdates`) |
-| :--- | :--- | :--- | :--- |
-| Not set | Not set | Raises `EDatabaseError` with `LastErrorMessage` right on `Post` / `Delete` | Does not raise; returns error count `> 0` and stores the message in `LastErrorMessage` |
-| **Set** | Not set | Calls `OnReconcileError`; does **not** raise | Same; returns error count `> 0` |
-| Not set | **Set** | Calls `OnApplyError`; does **not** raise | Same; returns error count `> 0` |
-| **Set** | **Set** | Runs `OnReconcileError` **first**, then `OnApplyError` (**both fire**); does **not** raise | Same; returns error count `> 0` |
-
-- **Normally, just pick one event.** If you attach **both**, both will run for every failed row—`OnReconcileError` runs first, and `OnApplyError` runs second with the chance to change `Action`.
-- **Don't show a popup in both events**, or the user will get two dialogs for the same error. A common split (if you really want both) is logging in `OnReconcileError` and handling UI or retry policy in `OnApplyError`.
-- **If you want fail-fast errors like ADO**, leave both events unset with `AutoApplyUpdates = True`.
-
 ## Integration Tests
 
 See [tests/TEST_REPORT.md](tests/TEST_REPORT.md) for the DBX4ODBC integration test checklist, environment details, timestamp, and latest result (`8 PASSED, 0 FAILED`).
@@ -124,9 +109,10 @@ See [tests/TEST_REPORT.md](tests/TEST_REPORT.md) for the DBX4ODBC integration te
 
 You only need this section if you want to step outside the default ADO-like behavior.
 
-- **Default (`AutoApplyUpdates = True`)**: Every `Post` or `Delete` goes straight to the database. If the database rejects it, `TDBXClientDataSet` rolls back the failed change (`ChangeCount` stays `0`), keeps you in `dsInsert` / `dsEdit` with the values you typed (or restores the deleted row), and raises `EDatabaseError`. You don't need to hook any error events or worry about leftover failed changes piling up in memory.
-- **Batch / Cached Mode (`AutoApplyUpdates := False`)**: Turn this off only when you intentionally want to make many edits/inserts/deletes in memory first and send them all at once later with `ApplyUpdates(0)` (for example, bulk imports or saving a multi-row document together). In this mode, `Post` / `Delete` only update memory, and rollback-on-error does not run.
-- **`OnApplyError` / `OnReconcileError`**: Most 2-tier code doesn't need these — standard `try ... except on E: EDatabaseError` is enough. Hook them only if you want per-record error control (custom logging, custom prompts, or choosing `raSkip` / `raCancel` / `raRetry` in batch mode). Assigning `OnApplyError` does **not** overwrite an existing `OnReconcileError` handler.
+- **Default (`AutoApplyUpdates = True`, ADO-like)**: Leave both `OnApplyError` and `OnReconcileError` unset. Every `Post` or `Delete` goes straight to the database. If the database rejects it, `TDBXClientDataSet` rolls back the failed change (`ChangeCount` stays `0`), keeps you in `dsInsert` / `dsEdit` with the values you typed (or restores the deleted row), and raises `EDatabaseError` with `LastErrorMessage`.
+- **Batch / Cached Mode (`AutoApplyUpdates := False`)**: Turn this off only when you intentionally want to make many edits/inserts/deletes in memory first and send them all at once later with `ApplyUpdates(0)` (for example, bulk imports or saving a multi-row document together). In this mode, `Post` / `Delete` only update memory, rollback-on-error does not run, and `ApplyUpdates(0)` returns the number of failed rows (`> 0`).
+- **Custom Error Handling (`OnApplyError` / `OnReconcileError`)**: Most 2-tier code doesn't need these — standard `try ... except on E: EDatabaseError` is enough. If you want to intercept errors yourself (custom logging, custom dialogs, or choosing `raSkip` / `raCancel` / `raRetry` in batch mode), attach **one** of them: it suppresses the exception and puts the message in `LastErrorMessage`.
+  - **Watch out if you attach both**: `OnReconcileError` runs **first**, then `OnApplyError` (**both fire** for the same error). Don't show a popup in both — if you really use both, split the roles (e.g. log in `OnReconcileError`, handle UI in `OnApplyError`).
 
 > Note: If you want `Provider.UpdateMode := upWhereKeyOnly` without manually marking `pfInKey` on fields, set `CDS.Query.GetMetadata := True;` before calling `Open` (see the Metadata table above).
 
