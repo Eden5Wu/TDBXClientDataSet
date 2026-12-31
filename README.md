@@ -41,7 +41,7 @@ A lightweight, clean-room replacement for Delphi 6's deprecated `TSQLClientDataS
 
 - **Target Delphi versions**: Delphi 2009 and above (unqualified unit names `SysUtils, Classes, DB, DBClient, Provider, SqlExpr` — no XE2+ dotted unit scope prefixes).
 - **Verified environment**:
-  - Delphi 11 (Win32, `dcc32` v35.0) & Delphi 12 CE (Win32)
+  - Delphi XE (Win32, `dcc32` v22.0), Delphi 11 (Win32, `dcc32` v35.0) & Delphi 12 CE (Win32)
   - `dbx4odbc v4.2612.3` (`DbxOpenOdbc`)
   - ODBC Driver: `SQL Server Native Client 10.0` (`.\SQLEXPRESS`, Windows Auth, `tempdb`)
 
@@ -74,10 +74,10 @@ begin
     CDS.Query.SQLConnection := SQLConnection1;
     CDS.Query.SQL.Text := 'SELECT ID, Name FROM Customers';
     CDS.Open;
-    // Post / Delete write to the database immediately (ADO-like).
-    // On failure, EDatabaseError is raised, ChangeCount stays 0, and your
-    // cursor stays in dsInsert / dsEdit with your entered values intact
-    // (or restores the deleted row). No error events required.
+    // Post and Delete save to the database right away.
+    // If Post fails, the row stays on screen with everything you typed so you
+    // can fix the bad field and Post again (or call CancelUpdates to discard it).
+    // If Delete fails, the deleted row comes back automatically.
   except
     CDS.Free;
     raise;
@@ -107,11 +107,13 @@ See [tests/TEST_REPORT.md](tests/TEST_REPORT.md) for the DBX4ODBC integration te
 
 ## Advanced: Batch Mode & Error Events
 
-You only need this section if you want to step outside the default ADO-like behavior.
+Most of the time, the default behavior is all you need:
 
-- **Default (`AutoApplyUpdates = True`, ADO-like)**: Leave both `OnApplyError` and `OnReconcileError` unset. Every `Post` or `Delete` goes straight to the database. If the database rejects it, `TDBXClientDataSet` rolls back the failed change (`ChangeCount` stays `0`), keeps you in `dsInsert` / `dsEdit` with the values you typed (or restores the deleted row), and raises `EDatabaseError` with `LastErrorMessage`.
-- **Batch / Cached Mode (`AutoApplyUpdates := False`)**: Turn this off only when you intentionally want to make many edits/inserts/deletes in memory first and send them all at once later with `ApplyUpdates(0)` (for example, bulk imports or saving a multi-row document together). In this mode, `Post` / `Delete` only update memory, rollback-on-error does not run, and `ApplyUpdates(0)` returns the number of failed rows (`> 0`).
-- **Custom Error Handling (`OnApplyError` / `OnReconcileError`)**: Most 2-tier code doesn't need these — standard `try ... except on E: EDatabaseError` is enough. If you want to intercept errors yourself (custom logging, custom dialogs, or choosing `raSkip` / `raCancel` / `raRetry` in batch mode), attach **one** of them: it suppresses the exception and puts the message in `LastErrorMessage`.
+- **Default (`AutoApplyUpdates = True`)**: Every `Post` or `Delete` goes straight to the database. If you don't attach `OnApplyError` or `OnReconcileError`, a failure raises `EDatabaseError` with the database message in `LastErrorMessage`.
+  - **When `Post` (insert or edit) fails**: Everything you typed stays right there in the row (back in `dsBrowse`, with the unsaved change still pending). You don't have to retype the whole row — just `Edit` the bad field and `Post` again, or call `CancelUpdates` if you want to throw it away. **Heads up:** if you ignore the error and go edit a *different* row, the next `Post` will try to save that earlier failed row too.
+  - **When `Delete` fails**: Since the deleted row already vanished from view, `TDBXClientDataSet` automatically brings it back (`UndoLastChange(True)`) so it doesn't silently disappear.
+- **Batch / Cached Mode (`AutoApplyUpdates := False`)**: Turn this off when you want to make a bunch of changes in memory first and send them all at once later with `ApplyUpdates(0)` (for example, bulk imports or saving a multi-row document together). In this mode, `Post` and `Delete` only touch memory, nothing is rolled back automatically, and `ApplyUpdates(0)` returns how many rows failed.
+- **Custom Error Handling (`OnApplyError` / `OnReconcileError`)**: If `try ... except on E: EDatabaseError` is enough for you, leave both events empty. If you want your own logging, custom dialogs, or to pick `raSkip` / `raCancel` / `raRetry`, attach **one** of them — it suppresses the exception and puts the error message in `LastErrorMessage`.
   - **Watch out if you attach both**: `OnReconcileError` runs **first**, then `OnApplyError` (**both fire** for the same error). Don't show a popup in both — if you really use both, split the roles (e.g. log in `OnReconcileError`, handle UI in `OnApplyError`).
 
 > Note: If you want `Provider.UpdateMode := upWhereKeyOnly` without manually marking `pfInKey` on fields, set `CDS.Query.GetMetadata := True;` before calling `Open` (see the Metadata table above).

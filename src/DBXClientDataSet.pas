@@ -22,7 +22,7 @@ unit DBXClientDataSet;
 interface
 
 uses
-  SysUtils, Classes, Variants, DB, DBClient, Provider, SqlExpr;
+  SysUtils, Classes, DB, DBClient, Provider, SqlExpr;
 
 type
   TDBXApplyErrorEvent = procedure(Sender: TObject; E: EReconcileError;
@@ -40,15 +40,16 @@ type
     procedure InternalReconcileError(DataSet: TCustomClientDataSet;
       E: EReconcileError; UpdateKind: TUpdateKind;
       var Action: TReconcileAction);
+    procedure DoAutoApply(const UndoOnError: Boolean);
   protected
     procedure DoBeforeOpen; override;
+    procedure DoAfterPost; override;
     procedure DoAfterDelete; override;
     procedure DoApplyError(E: EReconcileError; UpdateKind: TUpdateKind;
       var Action: TReconcileAction); virtual;
   public
     constructor Create(AOwner: TComponent); override;
     destructor Destroy; override;
-    procedure Post; override;
     function ApplyUpdates(MaxErrors: Integer): Integer; override;
     property LastErrorMessage: string read FLastErrorMessage;
   published
@@ -212,69 +213,35 @@ begin
   inherited DoBeforeOpen;
 end;
 
-procedure TDBXClientDataSet.Post;
+procedure TDBXClientDataSet.DoAutoApply(const UndoOnError: Boolean);
 var
-  WasInsert: Boolean;
-  SavedValues: Variant;
-  I: Integer;
-  ShouldRaise: Boolean;
   ErrMsg: string;
+  ShouldRaise: Boolean;
 begin
-  if not (FAutoApplyUpdates and (not FApplyingUpdates) and (State in dsEditModes)) then
+  if FAutoApplyUpdates and (not FApplyingUpdates) and (ChangeCount > 0) then
   begin
-    inherited Post;
-    Exit;
-  end;
-
-  WasInsert := (State = dsInsert);
-  SavedValues := VarArrayCreate([0, FieldCount - 1], varVariant);
-  for I := 0 to FieldCount - 1 do
-    if Fields[I].FieldKind = fkData then
-      SavedValues[I] := Fields[I].Value
-    else
-      SavedValues[I] := Unassigned;
-
-  inherited Post;
-
-  if (ChangeCount > 0) and (ApplyUpdates(0) > 0) and (ChangeCount > 0) then
-  begin
-    ErrMsg := FLastErrorMessage;
-    ShouldRaise := (not Assigned(FOnApplyError)) and (not Assigned(OnReconcileError));
-
-    // Roll back the failed delta so ChangeCount returns to 0
-    UndoLastChange(True);
-
-    // Restore dsInsert / dsEdit with the user's values (ADO-like)
-    if WasInsert then
-      Append
-    else
-      Edit;
-    for I := 0 to FieldCount - 1 do
-      if (Fields[I].FieldKind = fkData) and (not Fields[I].ReadOnly) and
-         (not VarIsEmpty(SavedValues[I])) then
-        Fields[I].Value := SavedValues[I];
-
-    if ShouldRaise then
-      DatabaseError(ErrMsg, Self);
+    if ApplyUpdates(0) > 0 then
+    begin
+      ErrMsg := FLastErrorMessage;
+      ShouldRaise := (not Assigned(FOnApplyError)) and (not Assigned(OnReconcileError));
+      if UndoOnError and (ChangeCount > 0) then
+        UndoLastChange(True);
+      if ShouldRaise then
+        DatabaseError(ErrMsg, Self);
+    end;
   end;
 end;
 
+procedure TDBXClientDataSet.DoAfterPost;
+begin
+  inherited DoAfterPost;
+  DoAutoApply(False);
+end;
+
 procedure TDBXClientDataSet.DoAfterDelete;
-var
-  ShouldRaise: Boolean;
-  ErrMsg: string;
 begin
   inherited DoAfterDelete;
-
-  if FAutoApplyUpdates and (not FApplyingUpdates) and (ChangeCount > 0) and
-     (ApplyUpdates(0) > 0) and (ChangeCount > 0) then
-  begin
-    ErrMsg := FLastErrorMessage;
-    ShouldRaise := (not Assigned(FOnApplyError)) and (not Assigned(OnReconcileError));
-    UndoLastChange(True);
-    if ShouldRaise then
-      DatabaseError(ErrMsg, Self);
-  end;
+  DoAutoApply(True);
 end;
 
 end.
